@@ -56,7 +56,7 @@ if (media.heroFilm && document.querySelector('.hero')) {
 }
 if (media.logo) document.querySelectorAll('.word').forEach(word => {
   const img = picture(media.logo, 'YORO AI STUDIO', true);
-  img.style.cssText = 'max-width:150px;max-height:46px;object-fit:contain';
+
   word.replaceChildren(img);
 });
 const contact = document.querySelector('[data-contact]');
@@ -74,62 +74,94 @@ if (contact && (media.wechat || media.phone || media.qr)) {
     contact.append(qr);
   }
 }
-// 原创程序化光影：以细密曲线构成起伏的丝绸表面，不模拟真实剧照。
-const palettes = {silk:[38,34,1],forest:[64,18,2],rose:[13,43,3],script:[32,18,4],lens:[40,20,5],light:[28,32,6]};
-function paint(canvas) {
-  const hero = canvas.parentElement.classList.contains('scene');
-  const bounds = canvas.getBoundingClientRect();
-  const ratio = Math.min(window.devicePixelRatio || 1, 1.7);
-  const w = canvas.width = Math.round(bounds.width * ratio);
-  const h = canvas.height = Math.round(bounds.height * ratio);
-  if (!w || !h) return;
-  const ctx = canvas.getContext('2d');
-  const [hue,sat,seed] = palettes[canvas.dataset.art];
-  ctx.fillStyle = '#131211';
-  ctx.fillRect(0,0,w,h);
-  const glow = ctx.createRadialGradient(.76*w,.37*h,0,.76*w,.37*h,.72*w);
-  glow.addColorStop(0,'hsla('+hue+',28%,33%,.48)');
-  glow.addColorStop(1,'transparent');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0,0,w,h);
-  ctx.lineWidth = Math.max(.7,w/1500);
-  for (let layer=0; layer<2; layer++) {
-    const phase = seed*.56 + layer*2.3;
-    const count = hero ? 360 : 155;
-    for (let n=0; n<count; n++) {
-      const t = n/count;
-      const bright = Math.pow(.5+.5*Math.cos(t*9.8+phase),2);
-      ctx.strokeStyle = 'hsla('+hue+','+sat+'%,'+(20+bright*57)+'%,'+(.38+.4*bright)+')';
-      ctx.beginPath();
-      for(let j=0;j<=110;j++) {
-        const u = j/110;
-        const x = (u*1.42-.16+.09*Math.sin(t*4.4+u*5+phase))*w;
-        const y = (.52 + (layer-.55)*.22 + .30*Math.sin(u*5.8+phase) +
-          (t-.5)*(.28+.65*Math.sin(u*5+phase)) +
-          .16*Math.sin(u*7.5+t*4.7+phase) - (hero && w<h ? .22 : 0))*h;
-        if(j===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-      }
-      ctx.stroke();
-    }
-  }
-}
-const canvases = [...document.querySelectorAll('canvas')];
-function redraw() { canvases.forEach(paint); }
-redraw();
-let lastWidth = innerWidth;
-window.addEventListener('resize', () => {
-  if (innerWidth !== lastWidth) { lastWidth = innerWidth; redraw(); }
+
+// 本地影片路径仅在成片确认后填写。点击后才创建播放器。
+document.querySelectorAll('[data-watch]').forEach(slot => {
+  const src = media[slot.dataset.watch];
+  if (!src) return;
+  const button = document.createElement('button');
+  button.textContent = '▶ 播放影片';
+  slot.append(button);
+  button.onclick = () => {
+    const video = player(src);
+    slot.closest('article').append(video);
+    button.hidden = true;
+    video.focus();
+    video.play().catch(() => video.scrollIntoView({block:'nearest'}));
+  };
 });
-if ('IntersectionObserver' in window) {
-  const active = new IntersectionObserver(entries => entries.forEach(entry => {
-    if (!entry.isIntersecting) return;
-    document.querySelectorAll('nav a').forEach(a => a.classList.toggle('active', a.hash === '#'+entry.target.id));
-    entry.target.querySelector('h2')?.classList.add('reveal');
-  }), {rootMargin:'-12% 0px -55% 0px'});
-  document.querySelectorAll('section[id]').forEach(s => active.observe(s));
-}
 const scene = document.querySelector('.scene');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-if (scene) window.addEventListener('scroll', () => {
-  if (scrollY < innerHeight) scene.style.transform = motion.matches ? '' : 'translateY('+scrollY*.13+'px)';
-}, {passive:true});
+if (scene && media.heroBackgroundVideo && !motion.matches && !navigator.connection?.saveData) {
+  const ambient = player(media.heroBackgroundVideo);
+  ambient.controls = false;
+  ambient.muted = true;
+  ambient.loop = true;
+  ambient.setAttribute('aria-hidden','true');
+  if (media.hero) ambient.poster = media.hero;
+  scene.append(ambient);
+  ambient.play().catch(() => ambient.remove());
+  motion.addEventListener?.('change', e => { if (e.matches) ambient.remove(); });
+}
+function enlarge(image) {
+  const dialog = document.createElement('dialog');
+  if (!dialog.showModal) { window.open(image.src, '_blank', 'noopener'); return; }
+  const close = document.createElement('button');
+  close.textContent = '关闭大图';
+  dialog.setAttribute('aria-label', image.alt);
+  dialog.append(close, picture(image.src, image.alt, true));
+  document.body.append(dialog);
+  close.onclick = () => dialog.close();
+  dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+}
+document.querySelectorAll('.craftgrid .panel img, .story .panel img').forEach(image => {
+  const zoom = document.createElement('button');
+  zoom.className = 'zoom';
+  image.alt = image.closest('article')?.querySelector('h3')?.textContent || image.alt;
+  zoom.setAttribute('aria-label','放大查看' + image.alt);
+  image.replaceWith(zoom);
+  zoom.append(image);
+  zoom.onclick = () => enlarge(image);
+});
+const quick = document.createElement('nav');
+quick.className = 'quick';
+quick.setAttribute('aria-label','底部快捷导航');
+const labels = {home:'首页', films:'作品', partnership:'合作'};
+const prefix = document.querySelector('#home') ? '' : 'index.html';
+for (const key of new Set(media.quickNav || [])) {
+  if (!Object.hasOwn(labels,key)) continue;
+  const link = document.createElement('a');
+  link.href = prefix + '#' + key;
+  link.textContent = labels[key];
+  quick.append(link);
+}
+if (quick.childElementCount) document.body.append(quick);
+const sections = [...document.querySelectorAll('section[id]')];
+const reader = document.querySelector('.reader');
+if (reader && sections.length) {
+  let scheduled = false;
+  function highlight() {
+    const threshold = reader.getBoundingClientRect().top + reader.clientHeight * .35;
+    let current = sections[0];
+    for (const section of sections) {
+      if (section.getBoundingClientRect().top <= threshold) current = section;
+    }
+    for (const a of [...nav.children,...quick.children]) {
+      if (a.hash === '#' + current.id) a.setAttribute('aria-current','location');
+      else a.removeAttribute('aria-current');
+    }
+    scheduled = false;
+  }
+  reader.addEventListener('scroll', () => {
+    if (!scheduled) { scheduled = true; requestAnimationFrame(highlight); }
+  }, {passive:true});
+  highlight();
+  if ('IntersectionObserver' in window) {
+    const reveal = new IntersectionObserver(entries => entries.forEach(({target,isIntersecting}) => {
+      if (isIntersecting) { target.querySelector('h2')?.classList.add('reveal'); reveal.unobserve(target); }
+    }), {root:reader});
+    sections.forEach(section => reveal.observe(section));
+  }
+}
