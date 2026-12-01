@@ -43,3 +43,7 @@ Thumbs.db
 Desktop.ini
 *.tmp
 *.bak
+
+# Keep business contact assets out of version control
+/assets/contact/*
+!/assets/contact/.gitkeep
